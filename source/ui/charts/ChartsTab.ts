@@ -10,6 +10,7 @@ import {
 } from "./ChartCatalog.js";
 import { ChartHistory, type SeriesTrack, upperBound } from "./ChartHistory.js";
 import styles from "./ChartsTab.module.css";
+import { formatTimestamp, timeTicks } from "./TimeTicks.js";
 
 /**
  * How often a sample of all tracked values is taken, in milliseconds.
@@ -910,11 +911,7 @@ export class ChartsTab {
 		}
 	}
 
-	private _formatX(value: number, span: number) {
-		if (this._settings.xAxis === "realTime") {
-			return formatClock(value, span < 10 * 60 * 1000);
-		}
-		const step = niceStep(span, 4);
+	private _formatYear(value: number, step: number) {
 		const decimals = Math.max(0, -Math.floor(Math.log10(step)));
 		return value.toFixed(Math.min(decimals, 4));
 	}
@@ -1099,22 +1096,24 @@ export class ChartsTab {
 		context.globalAlpha = 0.8;
 		context.textBaseline = "top";
 		const xSpan = xMax - xMin;
-		const xStep =
-			clock === undefined
-				? ([1 / 6, 1 / 2, 1, 2, 5, 10, 15, 30, 60, 120, 180, 360, 720, 1440]
-						.map((minutes) => minutes * 60000)
-						.find((step) => xSpan / step <= 5) ?? xSpan)
-				: niceStep(xSpan, 4);
-		const labelSpan = clock === undefined ? xSpan : xStep * 4;
-		for (
-			let value = Math.ceil(xMin / xStep) * xStep;
-			value <= xMax;
-			value += xStep
-		) {
-			const x = toX(value);
+		const xTicks: Array<{ time: number; label: string }> = [];
+		if (clock === undefined) {
+			xTicks.push(...timeTicks(xMin, xMax, 5));
+		} else {
+			const xStep = niceStep(xSpan, 4);
+			for (
+				let value = Math.ceil(xMin / xStep) * xStep;
+				value <= xMax;
+				value += xStep
+			) {
+				xTicks.push({ label: this._formatYear(value, xStep), time: value });
+			}
+		}
+		for (const tick of xTicks) {
+			const x = toX(tick.time);
 			context.textAlign =
 				x < area.left + 20 ? "left" : x > area.right - 20 ? "right" : "center";
-			context.fillText(this._formatX(value, labelSpan), x, area.bottom + 4);
+			context.fillText(tick.label, x, area.bottom + 4);
 		}
 		context.globalAlpha = 1;
 
@@ -1219,7 +1218,7 @@ export class ChartsTab {
 
 			if (this._tooltip) {
 				const lines = [
-					`<div>${formatClock(time, true)} · ${this._t("ui.charts.yearShort")} ${history.calendarYear[index].toFixed(2)}</div>`,
+					`<div>${formatTimestamp(time, history.end - history.start)} · ${this._t("ui.charts.yearShort")} ${history.calendarYear[index].toFixed(2)}</div>`,
 					...selected.map(
 						([id, slot, track]) =>
 							`<div><span class="${styles.swatch}" style="background:${palette[slot % palette.length]}"></span> ${escapeHtml(this._definitions.get(id)?.longLabel ?? id)}: ${escapeHtml(this._format(id, track.valueAt(time)))}</div>`,
